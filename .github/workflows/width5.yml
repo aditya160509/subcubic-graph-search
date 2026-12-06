@@ -1,0 +1,20 @@
+name: B4 width-5 mixed merge certificate (C274)
+on:
+  workflow_dispatch:
+    inputs:
+      max_order: {default: "62"}
+      palette: {default: "0123"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nauty && pip install networkx
+      - run: g++ -O3 -std=c++17 -o width5/enum width5/check_C272_merges.cpp
+      - run: |
+          cd width5
+          timeout 345m python3 check_C272_merges.py ./enum --width 5 --palette ${{ inputs.palette }} --max-order ${{ inputs.max_order }} | tee width5_mixed.log || echo "STOPPED (timeout or error)" | tee -a width5_mixed.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: width5-mixed, path: width5/width5_mixed.log}
