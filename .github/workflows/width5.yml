@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y nauty && pip install networkx
+      - run: sudo apt-get update && sudo apt-get install -y nauty && pip install networkx && sudo ln -sf $(command -v nauty-labelg || command -v labelg) /usr/local/bin/labelg && labelg -help >/dev/null 2>&1; command -v labelg
       - run: g++ -O3 -std=c++17 -o width5/enum width5/check_C272_merges.cpp
       - run: |
           cd width5
