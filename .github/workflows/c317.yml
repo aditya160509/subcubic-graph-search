@@ -1,0 +1,29 @@
+name: C317 double-transit adversarial reach (case B, Conjecture R)
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        default: '300'
+jobs:
+  adv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        run: |
+          j=${{ matrix.job }}
+          if [ $j -lt 8 ]; then d=5; t=6; elif [ $j -lt 14 ]; then d=5; t=8; else d=6; t=6; fi
+          echo "job $j depth $d t $t" > out.log
+          timeout $(( ${{ github.event.inputs.minutes }} * 60 )) python3 checks/B4/check_C317_double_transit.py adv $d $t 1000 3000 $((5000+100*j)) >> out.log 2>&1 || true
+          grep "adv restart" out.log | tail -5; tail -2 out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: c317_job${{ matrix.job }}
+          path: out.log
