@@ -1,0 +1,38 @@
+name: c319s
+# C319 exact double-transit DP, ONE level per run, sharded over 10 jobs + merge (check_C319_shard.cpp).
+# Chain levels: dispatch with init_run = the previous c319s run id for the same d (or "none" for level 1).
+on:
+  workflow_dispatch:
+    inputs:
+      d: {required: true}
+      init_run: {required: true, default: "none"}
+permissions: {actions: read, contents: read}
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -march=native -std=c++17 -pthread -o sh checks/B4/check_C319_shard.cpp
+      - if: inputs.init_run != 'none'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh run download ${{ inputs.init_run }} -R ${{ github.repository }} -n S_merged -D prev
+      - run: |
+          INITARG=""; [ -f prev/S.txt ] && INITARG="INIT=prev/S.txt"
+          env SHARD=${{ matrix.i }} NSHARD=10 OUT=s.txt $INITARG timeout 350m ./sh ${{ inputs.d }} step < checks/B4/forks/f${{ inputs.d }}_nopend.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "s_${{ matrix.i }}", path: s.txt}
+  merge:
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -std=c++17 -pthread -o sh checks/B4/check_C319_shard.cpp
+      - uses: actions/download-artifact@v4
+        with: {pattern: "s_*", path: parts}
+      - run: ./sh ${{ inputs.d }} merge S.txt parts/*/s.txt | tee result.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: S_merged, path: "S.txt\nresult.txt"}
