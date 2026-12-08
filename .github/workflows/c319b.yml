@@ -1,0 +1,18 @@
+name: c319b
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: [{d: 5, h: 6, n: 4000}, {d: 6, h: 5, n: 3000}, {d: 4, h: 7, n: 2000}]
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -march=native -std=c++17 -pthread -o c319b checks/B4/check_C319_exact2.cpp
+      - run: timeout 90m python3 checks/B4/dump_C319_forks2.py ${{ matrix.cfg.d }} ${{ matrix.cfg.n }} 1 > forks.txt; head -1 forks.txt
+      - run: SHOW=1 timeout 250m ./c319b ${{ matrix.cfg.d }} ${{ matrix.cfg.h }} < forks.txt > out.log 2>&1 || true; grep -E "^h=|forks after" out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "c319b_${{ strategy.job-index }}", path: out.log}
