@@ -31,8 +31,12 @@ int main(int argc,char**argv){ d=atoi(argv[1]); int depth=atoi(argv[2]);
   sort(V.begin(),V.end()); V.erase(unique(V.begin(),V.end()),V.end());
   {vector<P> m; for(auto&v:V){bool dom=false;for(auto&u:V){if(u==v)continue;bool le=true;for(int i=0;i<np;i++)if(u[i]>v[i]){le=false;break;} if(le){dom=true;break;}} if(!dom)m.push_back(v);} V=m;}
   set<P> nw; mutex mu; int nt=thread::hardware_concurrency(); vector<thread> th;
-  for(int t=0;t<nt;t++)th.emplace_back([&,t]{ set<P> loc; P r(np);
-   for(size_t fi=t;fi<F.size();fi+=nt){auto&f=F[fi]; for(auto&vx:V)for(auto&vy:V){ for(int k=0;k<np;k++){long long b=0;for(auto&[a,c]:f[k]){long long s=(a>=0?vx[a]:0)+(c>=0?vy[c]:0);if(s>b)b=s;} r[k]=b;} loc.insert(r);}}
+  for(int t=0;t<nt;t++)th.emplace_back([&,t]{ vector<P> loc; P r(np);
+   auto le=[&](const P&u,const P&v){for(int i=0;i<np;i++)if(u[i]>v[i])return false;return true;};
+   for(size_t fi=t;fi<F.size();fi+=nt){auto&f=F[fi]; for(auto&vx:V)for(auto&vy:V){ for(int k=0;k<np;k++){long long b=0;for(auto&[a,c]:f[k]){long long s=(a>=0?vx[a]:0)+(c>=0?vy[c]:0);if(s>b)b=s;} r[k]=b;}
+     // running Pareto-minimal set (pointwise); views handled in the global reduce
+     bool dom=false; for(auto&u:loc)if(le(u,r)){dom=true;break;} if(dom)continue;
+     loc.erase(remove_if(loc.begin(),loc.end(),[&](const P&u){return le(r,u);}),loc.end()); loc.push_back(r);}}
    lock_guard<mutex> g(mu); nw.insert(loc.begin(),loc.end());});
   for(auto&x:th)x.join();
   // Pareto-minimal over all views, then one rep per orbit

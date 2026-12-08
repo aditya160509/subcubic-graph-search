@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cfg: [{d: 4, h: 7, n: 3000}, {d: 4, h: 7, n: 30000}, {d: 5, h: 5, n: 3000}]
+        cfg: [{d: 5, h: 7, n: 6000}, {d: 4, h: 8, n: 3000}, {d: 6, h: 5, n: 4000}]
     steps:
       - uses: actions/checkout@v4
       - run: g++ -O3 -march=native -std=c++17 -pthread -o c319 checks/B4/check_C319_exact.cpp
