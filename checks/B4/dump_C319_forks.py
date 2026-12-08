@@ -4,10 +4,21 @@ Format: nforks npairs; per fork, per pair: nopts then (xpair ypair) with -1 = ch
 import importlib.util, itertools, sys, random
 s=importlib.util.spec_from_file_location("c","checks/B4/check_C319_exact_adversary.py");c=importlib.util.module_from_spec(s);s.loader.exec_module(c)
 d,ns,seed=map(int,sys.argv[1:4]); rng=random.Random(seed)
+NOPEND=len(sys.argv)>4 and sys.argv[4]=="nopend"
+def pendant(E):
+    """True if some nonempty set S of singletons has exactly one edge to vertices outside S other than Z (re-hangable region)."""
+    sing=sorted({v for e in E for v in e if isinstance(v,int)})
+    for r in range(1,len(sing)+1):
+        for S in itertools.combinations(sing,r):
+            S=set(S); out=sum(1 for a,b in E if (a in S)!=(b in S) and 'Z' not in (a,b))
+            if out<=1: return True
+    return False
 pairs=list(itertools.combinations(range(d),2)); pidx={p:k for k,p in enumerate(pairs)}
 forks=set()
 for _ in range(ns):
-    t=c.fork_table(c.g.rand_fork(rng,d,d,d),d)
+    E=c.g.rand_fork(rng,d,d,d)
+    if NOPEND and pendant(E): continue
+    t=c.fork_table(E,d)
     if t: forks.add(t)
 print(len(forks),len(pairs))
 for t in sorted(forks):

@@ -8,6 +8,15 @@ import importlib.util, itertools, sys, random, collections
 s=importlib.util.spec_from_file_location("g","checks/B4/check_C308_pair_game.py");g=importlib.util.module_from_spec(s);s.loader.exec_module(g)
 s2=importlib.util.spec_from_file_location("t","checks/B4/check_C317_double_transit.py");t=importlib.util.module_from_spec(s2);s2.loader.exec_module(t)
 d,ns,seed=map(int,sys.argv[1:4]); rng=random.Random(seed)
+NOPEND=len(sys.argv)>4 and sys.argv[4]=="nopend"
+def pendant(E):
+    """True if some nonempty set S of singletons has <=1 edge to vertices outside S other than Z (re-hangable region, C319 §8)."""
+    sing=sorted({v for e in E for v in e if isinstance(v,int)})
+    for r in range(1,len(sing)+1):
+        for S in itertools.combinations(sing,r):
+            S=set(S)
+            if sum(1 for a,b in E if (a in S)!=(b in S) and 'Z' not in (a,b))<=1: return True
+    return False
 pairs=list(itertools.combinations(range(d),2)); pid={p:k for k,p in enumerate(pairs)}; np_=len(pairs)
 dbl=[(i,j) for i,j in itertools.combinations(range(np_),2) if not set(pairs[i])&set(pairs[j])]; did={frozenset(x):np_+k for k,x in enumerate(dbl)}
 def use(cps):
@@ -17,6 +26,7 @@ def use(cps):
 seen=set(); out=[]
 for _ in range(ns):
     E=g.rand_fork(rng,d,d,d)
+    if NOPEND and pendant(E): continue
     zed=[i for i,(a,b) in enumerate(E) if 'Z' in (a,b)]
     xe=list(dict.fromkeys(i for i,(a,b) in enumerate(E) if 'X' in (a,b))); ye=list(dict.fromkeys(i for i,(a,b) in enumerate(E) if 'Y' in (a,b)))
     if len(zed)!=d or len(xe)!=d or len(ye)!=d: continue
