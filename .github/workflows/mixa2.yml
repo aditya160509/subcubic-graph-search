@@ -1,0 +1,23 @@
+name: mixa2
+# Ideas M1 (skip A2): GA2 +2 move on mixed-degree (3/4/5) girth>=5 graphs with no cyclic <=3 edge cut.
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  mix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: ["20 50 1 0.15 0.1","24 50 2 0.15 0.1","28 50 3 0.15 0.1","32 50 4 0.15 0.1","36 50 5 0.15 0.1","40 50 6 0.15 0.1","50 50 7 0.15 0.1",
+              "24 25 8 0.05 0","32 25 9 0.05 0","40 25 10 0.05 0","50 25 11 0.05 0",
+              "14 ex","15 ex","16 ex","17 ex"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nauty
+      - run: |
+          cd checks/ideas/mix; for f in mixgen c4ec_filter; do g++ -O3 -std=c++17 -o $f $f.cpp; done; g++ -O3 -std=c++17 -pthread -o gz2 gz2.cpp
+          GENG=nauty-geng timeout 110m ./mixrun.sh ${{ matrix.cfg }} > ../../../result.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "mix_${{ strategy.job-index }}", path: result.txt}
