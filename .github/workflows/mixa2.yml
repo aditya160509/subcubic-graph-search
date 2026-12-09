@@ -1,6 +1,10 @@
 name: mixa2
 # Ideas M1 (skip A2): GA2 +2 move on mixed-degree (3/4/5) girth>=5 graphs with no cyclic <=3 edge cut.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [s1skip16]
+    types: [completed]
 permissions: {contents: read}
 jobs:
   mix:
