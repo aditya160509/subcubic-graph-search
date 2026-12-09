@@ -1,0 +1,21 @@
+name: s1skip16
+# Ideas S1: anneal cubic girth>=5 graphs with no 16-cycle but an 18-cycle; keep cyclically 4-edge-connected hits.
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  ann:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: ["30 1", "30 101", "34 1", "34 101", "38 1", "38 101", "42 1", "42 101", "46 1", "50 1"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install networkx
+      - run: |
+          set -- ${{ matrix.cfg }}; cd checks/ideas/s1 && g++ -O3 -march=native -std=c++17 -o ann16 ann16.cpp
+          timeout 320m python3 run.py $1 200000 $2 100 2>&1 | tee ../../../result.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "s1_${{ strategy.job-index }}", path: result.txt}
