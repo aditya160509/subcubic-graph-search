@@ -1,0 +1,25 @@
+name: cwcert2
+# Collatz-Wielandt growth certificate for Conjecture R: threshold generator G from S_h0, build j levels from G, mu = min domination ratio.
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  cert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: ["4 5 0.2", "4 5 0.4", "4 5 0.6", "4 4 0.3", "5 3 0.2", "5 3 0.4", "5 4 0.3", "5 4 0.4", "5 4 0.6", "6 1 0.3", "6 1 0.5", "6 2 0.3", "6 2 0.5", "6 2 0.7"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -march=native -std=c++17 -pthread -o sh checks/B4/check_C319_shard.cpp
+      - run: |
+          set -- ${{ matrix.cfg }}; d=$1; h=$2; c=$3; cd checks/B4/cw
+          python3 thr.py d${d}_$h.S $c G.S; prev=G.S
+          for j in 1 2 3; do
+            INIT=$prev OUT=T$j.S timeout 110m ../../../sh $d step < ../forks/f${d}_nopend.txt || break
+            echo "== d=$d h0=$h c=$c levels=$j"; python3 cw.py $d G.S T$j.S; prev=T$j.S
+          done | tee ../../../result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "cw2_${{ strategy.job-index }}", path: result.txt}
