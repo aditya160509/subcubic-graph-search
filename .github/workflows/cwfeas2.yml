@@ -1,0 +1,27 @@
+name: cwfeas2
+# Feasibility-aware (R4 fix) reach DP + Collatz-Wielandt certificates. Builds levels from the leaf, then certifies from h0 (both residues via h0 and h0+1).
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  cert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: ["5 all 4 0.2", "5 all 4 0.3", "5 all 4 0.4", "5 all 4 0.5", "4 leaf4 5 0.2", "4 leaf4 5 0.25", "4 leaf4 5 0.35", "4 leaf4 5 0.4", "6 all 2 0.3", "6 all 2 0.5"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -march=native -std=c++17 -pthread -o feas checks/B4/check_C319_feas.cpp
+      - run: |
+          set -- ${{ matrix.cfg }}; d=$1; leaf=$2; h0=$3; c=$4; cd checks/B4/cw; F=../forks/f${d}_nopend.txt; X=../../../feas
+          prev=""; [ $leaf != all ] && prev=$leaf.S
+          for h in $(seq 1 $h0); do if [ -n "$prev" ]; then INIT=$prev OUT=L$h.S $X $d step < $F; else OUT=L$h.S $X $d step < $F; fi; prev=L$h.S; done
+          python3 thr_feas.py L$h0.S $c G.S; prev=G.S
+          for j in 1 2; do
+            INIT=$prev OUT=T$j.S timeout 100m $X $d step < $F || break
+            echo "== d=$d leaf=$leaf h0=$h0 c=$c j=$j"; python3 cw_feas.py $d G.S T$j.S; prev=T$j.S
+          done 2>&1 | tee -a ../../../result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "cwf2_${{ strategy.job-index }}", path: result.txt}
