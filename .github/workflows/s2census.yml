@@ -1,0 +1,25 @@
+name: s2census
+# Ideas S2: all connected cubic girth>=5 graphs (geng -tf), keep cyclically 4-edge-connected ones, GA2 (+2 move) test per length.
+# Also: Tutte 12-cage and Harries 10-cage full range (S3).
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        cfg: ["small 0 1", "22 0 12", "22 1 12", "22 2 12", "22 3 12", "22 4 12", "22 5 12", "22 6 12", "22 7 12", "22 8 12", "22 9 12", "22 10 12", "22 11 12", "cages 0 1"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nauty
+      - run: |
+          set -- ${{ matrix.cfg }}; cd checks/ideas/s2
+          g++ -O3 -std=c++17 -o c4ec_filter c4ec_filter.cpp; g++ -O3 -std=c++17 -pthread -o gz2m gz2m.cpp; g++ -O3 -std=c++17 -pthread -o gz2 gz2.cpp
+          if [ $1 = small ]; then for n in 10 12 14 16 18 20; do nauty-geng -cq -d3 -D3 -tf $n | ./c4ec_filter | ./gz2m 5 $n 20 $n 1; done
+          elif [ $1 = cages ]; then echo T12; timeout 160m ./gz2 12 60 20 18 1 < tutte12.el; echo H10; timeout 160m ./gz2 10 68 20 16 1 < harries10.el
+          else nauty-geng -cq -d3 -D3 -tf 22 $2/$3 | ./c4ec_filter | timeout 330m ./gz2m 5 22 20 22 1; fi > ../../../result.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "s2_${{ strategy.job-index }}", path: result.txt}
