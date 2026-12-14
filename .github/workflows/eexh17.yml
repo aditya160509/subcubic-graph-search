@@ -1,0 +1,29 @@
+name: A2 E-EXH n=17 (Delta<=9, 256 shards, pipefail)
+on:
+  workflow_dispatch:
+jobs:
+  slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        c: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build geng
+        run: |
+          curl -sSL -o nauty.tar.gz https://users.cecs.anu.edu.au/~bdm/nauty/nauty2_8_9.tar.gz
+          tar xzf nauty.tar.gz && cd nauty2_8_9 && ./configure >/dev/null && make geng >/dev/null
+      - name: run 4 shards of 256
+        run: |
+          export GENG=$PWD/nauty2_8_9/geng
+          for k in 0 1 2 3; do r=$(( ${{ matrix.c }}*4 + k )); bash eexh/A2/eexh_run.sh 17 256 $r $r 9 out17_$r & done
+          fail=0; for j in $(jobs -p); do wait $j || fail=1; done
+          cat out17_*/exit_codes.log; exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eexh17_c${{ matrix.c }}
+          path: out17_*/
