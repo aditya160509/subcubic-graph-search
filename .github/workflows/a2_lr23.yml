@@ -1,0 +1,33 @@
+name: A2 LR-2 + LR-3 dense-spoke searches
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: lr2_grid, cmd: "sh a2_83_run.sh ./a2_83"}
+          - {name: lr2_s31, cmd: "./a2_83 search 6 8 10 1 31 400000 20 0.3 6 60 8 1.5"}
+          - {name: lr2_s32, cmd: "./a2_83 search 6 8 10 1 32 400000 20 0.3 6 60 8 1.5"}
+          - {name: lr2_s33, cmd: "./a2_83 search 6 8 10 1 33 400000 20 0.3 6 60 8 1.5"}
+          - {name: lr2_s34, cmd: "./a2_83 search 6 8 10 1 34 400000 20 0.3 6 60 8 1.5"}
+          - {name: lr3_a5, cmd: "for s in 41 42; do ./a2_83 search 6 5 12 1 $s 40000 10 0 6 60 5 1.5 1; done"}
+          - {name: lr3_a6, cmd: "for s in 41 42; do ./a2_83 search 6 5 12 1 $s 40000 10 0 6 60 6 1.5 1; done"}
+          - {name: lr3_a7, cmd: "for s in 41 42; do ./a2_83 search 6 5 12 1 $s 40000 10 0 6 60 7 1.5 1; done"}
+          - {name: lr3_a8, cmd: "for s in 41 42; do ./a2_83 search 6 5 12 1 $s 40000 10 0 6 60 8 1.5 1; done"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build and run
+        working-directory: a2_lr1
+        run: |
+          c++ -std=c++17 -O2 -march=native a2_83_adversary.cpp -o a2_83 && ./a2_83 selftest | tail -1
+          ( ${{ matrix.cmd }}; echo "rc=$?" ) > ${{ matrix.name }}.log 2>&1 || true
+          tail -3 ${{ matrix.name }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: a2_lr1/*.log
