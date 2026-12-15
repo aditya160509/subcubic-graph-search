@@ -1,0 +1,41 @@
+name: a5 LR-A5-9/10/11
+on: workflow_dispatch
+jobs:
+  job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: lr9_n36, cmd: "python3 -I a5_29/a5_23_exist4.py find 36 sub 0 16 36000" }
+          - { id: lr9_n38, cmd: "python3 -I a5_29/a5_23_exist4.py find 38 sub 0 16 36000" }
+          - { id: lr9_n40, cmd: "python3 -I a5_29/a5_23_exist4.py find 40 sub 0 16 36000" }
+          - { id: lr10_24_4, cmd: "python3 -I a5_29/a5_23_exist4.py enum 24 4 1000000" }
+          - { id: lr10_26_4, cmd: "python3 -I a5_29/a5_23_exist4.py enum 26 4 1000000" }
+          - { id: lr10_23_5, cmd: "python3 -I a5_29/a5_23_exist4.py enum 23 5 1000000" }
+          - { id: lr10_25_5, cmd: "python3 -I a5_29/a5_23_exist4.py enum 25 5 1000000" }
+          - { id: lr11_n18, cmd: "gcc -O3 -march=native -o top a5_29/a5_25_top.c && for r in 0 1 2 3; do (nauty-geng -C -q -d3 -D3 18 $r/4 | ./top 0 > top_$r.log) & done; wait; cat top_*.log" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libboost-program-options-dev nauty cmake g++
+          sudo python3 -m pip install -q --break-system-packages networkx
+          python3 -I -c 'import networkx'
+      - name: build SMS
+        if: ${{ !startsWith(matrix.id, 'lr11') }}
+        run: |
+          bash a5_29/sms_patch/build_sms.sh $HOME/sms
+          cd $HOME/sms && sudo python3 -m pip install -q --break-system-packages .
+      - name: run
+        env: { SMS_DIR: /home/runner/sms, SMS2_DIR: /home/runner/sms }
+        run: |
+          set -o pipefail
+          bash -c "${{ matrix.cmd }}" 2>&1 | tee out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.id }}
+          path: out.log
