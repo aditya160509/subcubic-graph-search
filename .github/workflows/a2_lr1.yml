@@ -1,0 +1,37 @@
+name: A2 LR-1 H4P census n=17 (64 shards) and n=18 (256 shards)
+on:
+  workflow_dispatch:
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        c: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          curl -sSL -o nauty.tar.gz https://users.cecs.anu.edu.au/~bdm/nauty/nauty2_8_9.tar.gz
+          tar xzf nauty.tar.gz && cd nauty2_8_9 && ./configure >/dev/null && make geng >/dev/null && cd ..
+          cd a2_lr1 && c++ -std=c++17 -O2 -march=native a2_83_adversary.cpp -o a2_83 && ./a2_83 selftest | tail -1
+      - name: census shards
+        working-directory: a2_lr1
+        run: |
+          GENG=$GITHUB_WORKSPACE/nauty2_8_9/geng
+          set -o pipefail
+          c=${{ matrix.c }}
+          run() { n=$1; i=$2; m=$3; lo=$(( (3*n-2+1)/2 )); hi=$(( 2*n-3 ));
+                  ( echo "== n=$n shard $i/$m"; $GENG -c -f -d2 -q $n $lo:$hi $i/$m | ./a2_83 filter 5; echo "rc=$?" ) > n${n}_s${i}.log 2>&1; }
+          run 17 $c 64 &
+          for k in 0 1 2 3; do run 18 $(( c*4 + k )) 256 & done
+          wait
+          grep -h "rc=" n*_s*.log | sort | uniq -c
+          ! grep -h "rc=[1-9]" n*_s*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lr1_c${{ matrix.c }}
+          path: a2_lr1/n*_s*.log
