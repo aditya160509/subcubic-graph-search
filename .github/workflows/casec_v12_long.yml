@@ -1,0 +1,47 @@
+name: Case C v12 long runs (L3 walls, L5 threading, L1 census, comb scale-up)
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include:
+          - {id: L3_160_W1200, cmd: "WS_AMAX=256 WS_NCYC=2 WS_MODE=outside WS_WANTW=1200 ./ws_mech batch hexcomb 4 3 0 1 160 160 14 4 56 2"}
+          - {id: L3_200_W500,  cmd: "WS_AMAX=256 WS_NCYC=2 WS_MODE=outside WS_WANTW=500 ./ws_mech batch hexcomb 4 3 0 1 200 200 16 5 72 3"}
+          - {id: L3_200_W800,  cmd: "WS_AMAX=256 WS_NCYC=2 WS_MODE=outside WS_WANTW=800 ./ws_mech batch hexcomb 4 3 0 1 200 200 16 5 72 3"}
+          - {id: L3_200_W1200, cmd: "WS_AMAX=320 WS_NCYC=2 WS_MODE=outside WS_WANTW=1200 ./ws_mech batch hexcomb 4 3 0 1 200 200 16 5 72 3"}
+          - {id: L5_g0, cmd: "WS_MODE=outside WS_GTCAP=200000 WS_AMAX=32 WS_WANTW=200 ./ws_mech batch random 50 9 0 1 6400 6 0 0"}
+          - {id: L5_g0_12800, cmd: "WS_MODE=outside WS_GTCAP=200000 WS_AMAX=40 WS_WANTW=300 ./ws_mech batch random 30 19 0 1 12800 6 0 0"}
+          - {id: L5_g2_bugrepro, cmd: "WS_MODE=outside WS_GTCAP=200000 WS_AMAX=32 WS_WANTW=200 WS_TRACE=1 ./ws_mech batch random 20 9 0 1 6400 6 2 0 || echo BUG_REPRODUCED rc=$?"}
+          - {id: L1_census20_r0, cmd: "$GENG -c -t -d3 -D3 20 > cub20.g6 && WS_GTCAP=200000 ./ws_mech batch g6 $(wc -l < cub20.g6) 5 0 1 cub20.g6 0"}
+          - {id: L1_census20_r05, cmd: "$GENG -c -t -d3 -D3 20 > cub20.g6 && WS_GTCAP=200000 ./ws_mech batch g6 $(wc -l < cub20.g6) 5 0 1 cub20.g6 0.5"}
+          - {id: L1_census20_r1, cmd: "$GENG -c -t -d3 -D3 20 > cub20.g6 && WS_GTCAP=200000 ./ws_mech batch g6 $(wc -l < cub20.g6) 5 0 1 cub20.g6 1.0"}
+          - {id: comb_6400_s1, cmd: "COMB_NS=6400 COMB_HEX=60 python3 -I comb_check.py 12 101"}
+          - {id: comb_6400_s2, cmd: "COMB_NS=6400 COMB_HEX=80 python3 -I comb_check.py 12 102"}
+          - {id: comb_12800, cmd: "COMB_NS=12800 COMB_HEX=100 python3 -I comb_check.py 8 103"}
+          - {id: comb_25600, cmd: "COMB_NS=25600 COMB_HEX=120 python3 -I comb_check.py 6 104"}
+          - {id: mixed_big_1, cmd: "python3 -I mixed_big.py 1"}
+          - {id: mixed_big_2, cmd: "python3 -I mixed_big.py 2"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup
+        run: |
+          pip install -q networkx
+          curl -sSL -o nauty.tar.gz https://users.cecs.anu.edu.au/~bdm/nauty/nauty2_8_9.tar.gz
+          tar xzf nauty.tar.gz && cd nauty2_8_9 && ./configure >/dev/null && make geng >/dev/null
+          cd ../caseC_v12 && g++ -O2 -march=native -o ws_mech ws_mech.cpp && ./ws_mech selftest | tail -2
+      - name: run ${{ matrix.id }}
+        working-directory: caseC_v12
+        run: |
+          export GENG=$GITHUB_WORKSPACE/nauty2_8_9/geng
+          set -o pipefail
+          ( echo "# ${{ matrix.id }} start $(date -u)"; timeout 330m bash -c '${{ matrix.cmd }}'; echo "rc=$?"; echo "# end $(date -u)" ) 2>&1 | tee ${{ matrix.id }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.id }}
+          path: caseC_v12/${{ matrix.id }}.log
