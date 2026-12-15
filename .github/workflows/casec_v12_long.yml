@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: setup
         run: |
-          pip install -q networkx
+          sudo python3 -m pip install -q --break-system-packages networkx || sudo python3 -m pip install -q networkx
           curl -sSL -o nauty.tar.gz https://users.cecs.anu.edu.au/~bdm/nauty/nauty2_8_9.tar.gz
           tar xzf nauty.tar.gz && cd nauty2_8_9 && ./configure >/dev/null && make geng >/dev/null
           cd ../caseC_v12 && g++ -O2 -march=native -o ws_mech ws_mech.cpp && ./ws_mech selftest | tail -2
