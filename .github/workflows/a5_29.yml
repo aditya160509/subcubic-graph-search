@@ -15,16 +15,19 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libboost-program-options-dev nauty cmake g++
-          pip install -q networkx
+          sudo python3 -m pip install -q --break-system-packages networkx
+          python3 -I -c 'import networkx'
       - name: build SMS (pinned commit + dyadic patch)
         run: |
           bash a5_29/sms_patch/build_sms.sh $HOME/sms
-          cd $HOME/sms && pip install -q .
+          cd $HOME/sms && sudo python3 -m pip install -q --break-system-packages .
+          python3 -I -c 'import pysms'
       - name: validate (X7a, X7b, X15)
         env: { SMS_DIR: /home/runner/sms }
         run: |
-          python3 -I a5_29/a5_29_sms.py 7 sub 3 | tee v.log
-          python3 -I a5_29/a5_29_sms.py 15 sub 3 | tee -a v.log
+          set -o pipefail
+          python3 -I a5_29/a5_29_sms.py 7 sub 3 2>&1 | tee v.log
+          python3 -I a5_29/a5_29_sms.py 15 sub 3 2>&1 | tee -a v.log
           grep -q "n=7 .*noniso=2 .*COMPLETE" v.log
           grep -q "n=15 .*noniso=1 .*COMPLETE" v.log
       - name: run cell
