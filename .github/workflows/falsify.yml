@@ -1,21 +1,6 @@
-name: falsify SCZ+ n=20 (A2) and COMB large girth (Case C)
+name: falsify COMB large girth (Case C) rerun
 on: workflow_dispatch
 jobs:
-  scz20:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    strategy: { fail-fast: false, matrix: { shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31] } }
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -y -q nauty && pip install -q networkx
-      - run: |
-          set -o pipefail
-          cd falsify
-          nauty-geng -b -c -d2 -D3 -q 20 ${{ matrix.shard }}/32 | python3 -I a2_108_scz_ear.py a2_104_cz_local.py a2_108_scz_min.py | grep -v "^NOTEVERY" | tail -5 | tee ../out.log
-          grep -q SUMMARY ../out.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "scz20_${{ matrix.shard }}", path: out.log }
   comb:
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -26,7 +11,7 @@ jobs:
       - run: |
           set -o pipefail
           cd falsify
-          python3 -I c18_1_comb_girth.py ${{ matrix.cfg }} 2>&1 | tee ../out.log
+          python3 c18_1_comb_girth.py ${{ matrix.cfg }} 2>&1 | tee ../out.log
           grep -q SUMMARY ../out.log
       - uses: actions/upload-artifact@v4
         if: always()
