@@ -1,0 +1,17 @@
+name: a5 LR-A5-11 (TOP n=18, fixed)
+on: workflow_dispatch
+jobs:
+  top:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nauty
+      - run: |
+          set -o pipefail
+          bash a5_29/lr11.sh 2>&1 | tee out.log
+          grep -q COMPLETE out.log
+          ! grep -q "Permission denied\|can't open" out.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lr11_n18, path: "out.log" }
