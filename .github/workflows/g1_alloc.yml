@@ -18,4 +18,8 @@ jobs:
       - run: cd alloc && timeout 340m ./run_g1.sh ${{ matrix.res }} 20 "${{ inputs.orders }}" 2> g1_r${{ matrix.res }}.sum || echo STOPPED >> g1_r${{ matrix.res }}.sum
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: g1-r${{ matrix.res }}, path: "alloc/*.out\nalloc/*.sum"}
+        with:
+          name: g1-r${{ matrix.res }}
+          path: |
+            alloc/*.out
+            alloc/*.sum
