@@ -1,5 +1,8 @@
 name: G2 A5-37-D test bed (short-cycle walk to dyadic cycle avoiding z)
 on:
+  workflow_run:
+    workflows: ["G1 A2 ALLOC local spectrum (hub + C4/C8-free block)"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       orders: {default: "22 24 26 28 30 32 34 36 38 40"}
@@ -20,8 +23,8 @@ jobs:
       - run: |
           cd testbed
           ./g2 ${{ matrix.sh }} 300000 < pk2.g6 > pk2_sh${{ matrix.sh }}.out 2> pk2_sh${{ matrix.sh }}.sum
-          for n in ${{ inputs.orders }}; do
-            timeout 30m python3 -I gen_c4ec.py $n ${{ inputs.per_order }} ${{ matrix.girth }} $n > r$n.g6 || true
+          for n in ${{ inputs.orders || '22 24 26 28 30 32 34 36 38 40' }}; do
+            timeout 30m python3 -I gen_c4ec.py $n ${{ inputs.per_order || '40' }} ${{ matrix.girth }} $n > r$n.g6 || true
             timeout 30m ./g2 ${{ matrix.sh }} 2000000 < r$n.g6 > r${n}_g${{ matrix.girth }}_sh${{ matrix.sh }}.out 2>> summary_g${{ matrix.girth }}_sh${{ matrix.sh }}.txt || echo "n=$n STOPPED" >> summary_g${{ matrix.girth }}_sh${{ matrix.sh }}.txt
             echo "n=$n done" >> summary_g${{ matrix.girth }}_sh${{ matrix.sh }}.txt
           done
