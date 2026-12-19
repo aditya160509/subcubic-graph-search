@@ -1,0 +1,36 @@
+name: A5 piece types census
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: even order
+        required: true
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    env:
+      N: ${{ inputs.n }}
+      R: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq nauty && g++ -std=c++17 -O3 a5_robust/types.cpp -o robust
+      - run: |
+          set -eo pipefail
+          mkdir out
+          pids=""
+          for k in 0 1 2 3; do
+            s=$((4*R+k))
+            ( nauty-geng -ctu -d3 -D3 8 >/dev/null; nauty-geng -ctq -d3 -D3 $N $s/80 | ./robust > out/o_${N}_$s; echo done > out/ok_${N}_$s ) & pids="$pids $!"
+          done
+          for p in $pids; do wait $p; done
+          tail -n 1 out/o_*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: typ-${{ inputs.n }}-${{ matrix.r }}
+          path: out/
