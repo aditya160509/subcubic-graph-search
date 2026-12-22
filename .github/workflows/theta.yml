@@ -1,0 +1,21 @@
+name: theta (joined pieces)
+on:
+  workflow_dispatch:
+    inputs:
+      chain: {default: "3"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: {s: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -O3 -march=native hubs4/theta.cpp -o theta; mkdir out
+          seq 0 3 | xargs -P 4 -I{} bash -c 'j=$(( {}*20 + ${{ matrix.s }} )); ./theta 18000 $j 80 ${{ inputs.chain }} < hubs4/ring_pieces.txt > out/t_$j.txt'
+          grep -h "BREAK\|tried" out/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "theta-${{ matrix.s }}", path: out}
