@@ -1,0 +1,23 @@
+name: narrow cheap pieces (2-cut ring attack on LAW-W)
+# piece2: anneal a two-terminal piece (terminals = core vertices 0,1) of core order m, D ports, cost a=8(D-2)-m<=7,
+# dyadic-free with P+P power-free. A ZERO means two copies joined in a ring give e=16-2a>0: a LAW-W counterexample candidate.
+# Verify every ZERO independently (erdos64-proof checks/gap1/expand.py + cyclen.cpp) before believing it.
+on:
+  workflow_dispatch:
+    inputs:
+      list: {default: '["17 5","19 5","26 6","28 6","33 7","35 7","42 8","44 8"]'}
+      secs: {default: "19000"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: {a: "${{ fromJson(inputs.list) }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -O3 -march=native marked/piece2.cpp -o pc; mkdir out
+          seq 1 4 | xargs -P 4 -I{} sh -c './pc ${{ matrix.a }} ${{ inputs.secs }} {} 1.2 0.5 60000 > out/p_{}.txt'; tail -qn1 out/*; grep -h ZERO out/* | head -5 || true; echo "N=$(echo ${{ matrix.a }} | tr ' ' _)" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: "np-${{ env.N }}", path: out}
