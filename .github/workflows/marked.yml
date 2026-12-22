@@ -1,0 +1,29 @@
+name: marked cores (order n, edges e)
+on:
+  workflow_dispatch:
+    inputs:
+      n: {default: "18"}
+      e: {default: "25"}
+      parts: {default: "80"}
+run-name: marked n=${{ inputs.n }} e=${{ inputs.e }} parts=${{ inputs.parts }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: {s: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null
+          N=$PWD; cd $GITHUB_WORKSPACE; bash marked/build.sh $N bin; g++ -O3 marked/marks.cpp -o bin/marks
+          ./bin/geng_mark -c -q -d2 -D3 14 19:19 | ./bin/marks > ctl.txt; test $(wc -l < ctl.txt) = 3
+      - run: |
+          mkdir out; export P=${{ inputs.parts }} s=${{ matrix.s }}
+          seq $s 20 $((P-1)) | shuf --random-source=<(yes) | xargs -P 4 -I{} sh -c './bin/geng_mark -c -d2 -D3 ${{ inputs.n }} ${{ inputs.e }}:${{ inputs.e }} {}/$P > out/g_{}.txt 2> out/log_{}.txt; echo "exit $?" >> out/log_{}.txt'
+          cat out/g_*.txt | ./bin/marks > out/marks_$s.txt
+          grep -c "exit 0" out/log_*.txt | grep -c ":1"; wc -l out/marks_$s.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "p-${{ matrix.s }}", path: out}
