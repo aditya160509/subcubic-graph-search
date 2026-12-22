@@ -1,0 +1,24 @@
+name: anneal LAW-W failures (64-bit cores)
+# Searches contracted marked cores of order m with D ports for a dyadic-free expansion.
+# Any ZERO line with e=m-8(D-2)>0 is a LAW-W counterexample candidate: verify it independently before believing it.
+# Default list = every LAW-W failure order allowed for a least failure at D=5,6,7 (8D-15..8D-7, parity of D), plus the (16,4) control.
+on:
+  workflow_dispatch:
+    inputs:
+      list: {default: '["16 4","25 5","27 5","29 5","31 5","33 5","34 6","36 6","38 6","40 6","41 7","43 7","45 7","47 7","49 7"]'}
+      secs: {default: "19000"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: {a: "${{ fromJson(inputs.list) }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -O3 -march=native marked/core_ann64.cpp -o ca; mkdir out
+          timeout 120 ./ca 16 4 60 1 1.2 0.5 60000 | grep -q ZERO
+          seq 1 4 | xargs -P 4 -I{} sh -c './ca ${{ matrix.a }} ${{ inputs.secs }} {} 1.2 0.5 60000 > out/a_{}.txt'; tail -qn1 out/*; grep -h ZERO out/* | head -5 || true; echo "N=$(echo ${{ matrix.a }} | tr ' ' _)" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: "lw-${{ env.N }}", path: out}
