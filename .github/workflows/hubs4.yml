@@ -1,0 +1,28 @@
+name: hubs4 (max degree d, order at most N, deficit at most P)
+on:
+  workflow_dispatch:
+    inputs:
+      N: {default: "22"}
+      degrees: {default: "[4]"}
+      shards: {default: "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]"}
+      total: {default: "80"}
+      P: {default: "4"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        d: ${{ fromJson(inputs.degrees) }}
+        s: ${{ fromJson(inputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash hubs4/build.sh
+      - run: |
+          mkdir out; K=$(( ${{ inputs.total }} / 20 ))
+          seq 0 $((K-1)) | xargs -P 4 -I{} bash -c 'j=$(( {}*20 + ${{ matrix.s }} )); SPL=6 PJ=$j PK=${{ inputs.total }} hubs4/enum4 ${{ inputs.N }} ${{ matrix.d }} ${{ inputs.P }} 0 26 > out/d${{ matrix.d }}_$j.txt 2>/dev/null'
+          grep -h COMPLETE out/*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "h${{ inputs.N }}-${{ matrix.d }}-${{ matrix.s }}", path: out}
