@@ -1,0 +1,91 @@
+name: Four degree-two vertices
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        type: choice
+        options: ['16','18','20','22','24']
+        required: true
+      jobs:
+        description: Number of jobs, four workers each (1 to 256)
+        default: '16'
+        required: true
+      sample:
+        description: Test one in this many kernels (1 for full)
+        default: '1'
+        required: true
+permissions: {contents: read}
+env:
+  N: ${{ inputs.order }}
+  JOBS: ${{ inputs.jobs }}
+  SAMPLE: ${{ inputs.sample }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      matrix: ${{ steps.config.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: config
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,os
+          j,s=map(int,(os.environ['JOBS'],os.environ['SAMPLE']))
+          assert 1<=j<=256 and 1<=s<=100000 and str(j)==os.environ['JOBS'] and str(s)==os.environ['SAMPLE']
+          print("list="+json.dumps(list(range(j))))
+          PY
+      - run: |
+          python -m pip download --no-deps --no-binary pynauty pynauty==2.8.8.1
+          tar xf pynauty-2.8.8.1.tar.gz
+          lib=pynauty-2.8.8.1/src/nauty2_8_8
+          (cd "$lib" && ./configure && make -j4 nauty.a) >build.log
+          g++ -std=c++17 -O3 -march=x86-64-v3 -I"$lib" a5_law/four.cpp "$lib"/nauty.a -o four
+          ./four gen $((N-4)) 2>&1 | tee generation
+          ./four 16 0 1 | tee control
+          grep '^HIT 16 ' control
+          sha256sum four k"$N" >sha
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernels
+          path: |
+            four
+            k${{ inputs.order }}
+            generation
+            control
+            sha
+  search:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        r: ${{ fromJSON(needs.build.outputs.matrix) }}
+    env:
+      R: ${{ matrix.r }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: kernels}
+      - run: |
+          sha256sum -c sha
+          chmod +x four
+          mkdir out
+          pids=""
+          for k in 0 1 2 3; do
+            s=$(((4*R+k)*SAMPLE))
+            (time ./four "$N" "$s" "$((4*JOBS*SAMPLE))" >out/"$s") 2>out/time_"$s" & pids="$pids $!"
+          done
+          rc=0
+          for p in $pids; do wait "$p" || rc=1; done
+          for k in 0 1 2 3; do
+            s=$(((4*R+k)*SAMPLE))
+            cat out/"$s"
+            tail -1 out/"$s" | grep '^COMPLETE ' || rc=1
+          done
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "shard-${{ matrix.r }}", path: out/}
