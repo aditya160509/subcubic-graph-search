@@ -14,11 +14,16 @@ on:
         description: Test one in this many kernels (1 for full)
         default: '1'
         required: true
+      mode:
+        type: choice
+        options: ['all','least']
+        default: all
 permissions: {contents: read}
 env:
   N: ${{ inputs.order }}
   JOBS: ${{ inputs.jobs }}
   SAMPLE: ${{ inputs.sample }}
+  MODE: ${{ inputs.mode }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,7 +45,7 @@ jobs:
           tar xf pynauty-2.8.8.1.tar.gz
           lib=pynauty-2.8.8.1/src/nauty2_8_8
           (cd "$lib" && ./configure && make -j4 nauty.a) >build.log
-          g++ -std=c++17 -O3 -march=x86-64-v3 -I"$lib" a5_law/four.cpp "$lib"/nauty.a -o four
+          g++ -std=c++17 -O3 -march=x86-64-v3 -I"$lib" a5_law/four_fast.cpp "$lib"/nauty.a -o four
           ./four gen $((N-4)) 2>&1 | tee generation
           ./four 16 0 1 | tee control
           grep '^HIT 16 ' control
@@ -61,7 +66,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 20
       matrix:
         r: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
@@ -76,7 +81,7 @@ jobs:
           pids=""
           for k in 0 1 2 3; do
             s=$(((4*R+k)*SAMPLE))
-            (time ./four "$N" "$s" "$((4*JOBS*SAMPLE))" >out/"$s") 2>out/time_"$s" & pids="$pids $!"
+            (time ./four "$N" "$s" "$((4*JOBS*SAMPLE))" "$MODE" >out/"$s") 2>out/time_"$s" & pids="$pids $!"
           done
           rc=0
           for p in $pids; do wait "$p" || rc=1; done
