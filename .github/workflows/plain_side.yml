@@ -1,0 +1,69 @@
+name: plain_side_fast
+on:
+  workflow_dispatch:
+    inputs:
+      D:       {description: 'Number of degree-2 vertices', required: true, default: '5'}
+      N:       {description: 'Max vertex count', required: true, default: '25'}
+      jobs:    {description: 'Number of parallel runner jobs', required: true, default: '10'}
+      sub_mod: {description: 'Sub-shards per runner job', required: true, default: '10'}
+      depth:   {description: 'Shard split depth (n == depth)', required: true, default: '14'}
+      seconds: {description: 'Timeout seconds per sub-shard', required: true, default: '3600'}
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      job_ids: '${{ steps.s.outputs.job_ids }}'
+    steps:
+      - id: s
+        run: echo "job_ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ github.event.inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  search:
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        jid: ${{ fromJSON(needs.setup.outputs.job_ids) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: g++ -O3 -std=c++17 plain_side/plain_side_fast.cpp -o /tmp/plain_side_fast
+      - name: Positive control (N=15)
+        run: |
+          if [ "${{ matrix.jid }}" = "0" ]; then
+            /tmp/plain_side_fast 5 15 30 | tee /tmp/ctrl.log
+            grep -q "COMPLETE" /tmp/ctrl.log
+            grep -q "n15:4" /tmp/ctrl.log
+          fi
+      - name: Run assigned sub-shards
+        run: |
+          D="${{ github.event.inputs.D }}"
+          N="${{ github.event.inputs.N }}"
+          JOBS="${{ github.event.inputs.jobs }}"
+          SUB="${{ github.event.inputs.sub_mod }}"
+          MOD=$((JOBS * SUB))
+          DEPTH="${{ github.event.inputs.depth }}"
+          SEC="${{ github.event.inputs.seconds }}"
+          JID="${{ matrix.jid }}"
+          START=$((JID * SUB))
+          END=$((START + SUB - 1))
+          NCPUS=$(nproc)
+          echo "Job $JID/$JOBS: D=$D N=$N mod=$MOD depth=$DEPTH sub=[$START..$END] ncpus=$NCPUS"
+          seq "$START" "$END" | xargs -P "$NCPUS" -I{} sh -c \
+            '/tmp/plain_side_fast '"$D"' '"$N"' '"$SEC"' '"$MOD"' {} '"$DEPTH"' > /tmp/shard_{}.log 2>&1 || true'
+          cat /tmp/shard_*.log > "job_${N}_${JID}.log"
+          DONE=$(grep -c "COMPLETE" "job_${N}_${JID}.log" || true)
+          TOUT=$(grep -c "TIMEOUT" "job_${N}_${JID}.log" || true)
+          FOUND=$(grep -E "FOUND n=(1[79]|2[0-9]|3[0-9])" "job_${N}_${JID}.log" || true)
+          echo "SUMMARY job=${JID} N=${N} done=${DONE}/${SUB} timeout=${TOUT}" | tee -a "job_${N}_${JID}.log"
+          if [ -n "$FOUND" ]; then
+            echo "HITS:" | tee -a "job_${N}_${JID}.log"
+            echo "$FOUND" | tee -a "job_${N}_${JID}.log"
+          fi
+          test "$DONE" -eq "$SUB"
+          test "$TOUT" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 'ps_${{ github.event.inputs.N }}_j${{ matrix.jid }}'
+          path: 'job_${{ github.event.inputs.N }}_${{ matrix.jid }}.log'
