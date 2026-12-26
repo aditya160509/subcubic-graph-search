@@ -1,0 +1,36 @@
+name: row
+run-name: "row n=${{ inputs.n }} e=${{ inputs.e }} jobs=${{ inputs.jobs }} per=${{ inputs.per }}"
+on:
+  workflow_dispatch:
+    inputs:
+      n: {required: true}
+      e: {required: true}
+      jobs: {required: true, default: '128'}
+      per: {required: true, default: '200'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {s: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null
+          N=$PWD; cd $GITHUB_WORKSPACE; bash marked/build.sh $N bin; g++ -O3 marked/marks.cpp -o bin/marks
+          ./bin/geng_mark -c -q -d2 -D3 14 19:19 | ./bin/marks > ctl.txt; test $(wc -l < ctl.txt) = 3
+      - run: |
+          mkdir out; J=${{ inputs.jobs }}; export P=$(( J * ${{ inputs.per }} ))
+          seq ${{ matrix.s }} $J $((P-1)) | shuf --random-source=<(yes) | timeout 21000 xargs -P 4 -I{} sh -c './bin/geng_mark -c -d2 -D3 ${{ inputs.n }} ${{ inputs.e }}:${{ inputs.e }} {}/$P > out/g_{}.txt 2> out/log_{}.txt; echo "exit $?" >> out/log_{}.txt' || true
+          echo "complete $(grep -l 'exit 0' out/log_*.txt | wc -l) of ${{ inputs.per }}, graphs $(cat out/g_*.txt | wc -l)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p-${{ matrix.s }}', path: out}
