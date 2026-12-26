@@ -1,0 +1,51 @@
+name: scale16
+run-name: "scale16 c=${{ inputs.c }} G=${{ inputs.G }} jobs=${{ inputs.jobs }} A=${{ inputs.A }}"
+on:
+  workflow_dispatch:
+    inputs:
+      c: {required: true}
+      G: {required: true, default: '1024'}
+      jobs: {required: true, default: '10'}
+      A: {required: true, default: '64'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  gen:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: {s: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          g++ -std=c++17 -O3 scale16/scale16.cpp -o mid; mkdir out
+          ./mid 15 0 1 0 1 | grep -q 'states=2544 .*leaves=0 '
+          ./mid 15 0 1 20 1 | grep -q 'states=27132 .*leaves=1506 '
+          seq ${{ matrix.s }} ${{ inputs.jobs }} $((${{ inputs.G }}-1)) | xargs -P 4 -I{} sh -c './mid ${{ inputs.c }} gen {} ${{ inputs.G }} out/part. > out/gen.{}.log 2>&1 || { echo "FAILED {}"; exit 1; }'
+      - uses: actions/upload-artifact@v4
+        with: {name: 'c${{ inputs.c }}-gen-${{ matrix.s }}', path: out}
+  test:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'c${{ inputs.c }}-gen-*', path: all, merge-multiple: true}
+      - run: |
+          set -euo pipefail
+          test $(ls all/part.* | wc -l) = ${{ inputs.G }}
+          g++ -std=c++17 -O3 scale16/scale16.cpp -o mid; mkdir res
+          seq 0 $((${{ inputs.A }}-1)) | xargs -P 4 -I{} sh -c './mid ${{ inputs.c }} {} ${{ inputs.A }} 0 1 all/part. ${{ inputs.G }} > res/test.{}.log 2>&1; echo "exit $?" >> res/test.{}.log'
+          echo "zero shards $(grep -l '^exit 0' res/test.*.log | xargs grep -l 'leaves=0 ' | wc -l) of ${{ inputs.A }}"; tail -qn 2 res/test.0.log; grep -h FIRST res/*.log | head -5 || true
+          cat all/gen.*.log | grep -o 'cpu=[0-9.]*' | cut -d= -f2 | awk '{s+=$1;if($1>m)m=$1}END{print "gen core hours",s/3600,"max s",m}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'c${{ inputs.c }}-test', path: res}
