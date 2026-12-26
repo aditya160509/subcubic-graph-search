@@ -1,0 +1,48 @@
+name: core
+run-name: "core N=${{ inputs.N }} KE=${{ inputs.KE }} D=${{ inputs.D }} m=${{ inputs.m }}"
+on:
+  workflow_dispatch:
+    inputs:
+      N: {required: true}
+      KE: {required: true, default: '4'}
+      D: {required: true, default: '5'}
+      m: {required: true}
+      jobs: {required: true, default: '100'}
+      sub: {required: true, default: '40'}
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libnauty-dev
+      - run: |
+          g++ -O3 -march=native -std=c++17 -I/usr/include/nauty tmpl/gen.cpp -lnauty -o gen
+          g++ -O3 -std=c++17 tmpl/core.cpp -o core_c; ./gen 12 c12.bin
+          ./core_c 12 2 0 c12.bin 1 0 | tee ctrl.log; grep -q "templates=18 yes=4 " ctrl.log
+          ./gen ${{ inputs.N }} t.bin; ls -l t.bin
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: templates, path: t.bin, compression-level: 1, retention-days: 7}
+  search:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: {j: '${{ fromJSON(needs.gen.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: templates}
+      - run: |
+          g++ -O3 -march=native -std=c++17 tmpl/core.cpp -o core_x; g++ -O3 -march=native -std=c++17 tmpl/tmpl.cpp -o tmpl_x
+          S=${{ inputs.sub }}; MOD=$(( ${{ inputs.jobs }} * S )); A=$(( ${{ matrix.j }} * S ))
+          seq $A $((A+S-1)) | xargs -P $(nproc) -I{} sh -c "./core_x ${{ inputs.N }} ${{ inputs.KE }} 0 t.bin $MOD {} y_{}.bin > p_{}.log 2>&1; ./tmpl_x ${{ inputs.N }} ${{ inputs.D }} ${{ inputs.m }} y_{}.bin 1 0 dump > q_{}.log 2>&1 || true"
+          cat p_*.log q_*.log > job_${{ matrix.j }}.log; tail -3 job_${{ matrix.j }}.log
+          test $(grep -c "^CORE.*COMPLETE" job_${{ matrix.j }}.log) -eq $S; test $(grep -c "^TMPL.*COMPLETE" job_${{ matrix.j }}.log) -eq $S
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'log_${{ matrix.j }}', path: 'job_${{ matrix.j }}.log'}
