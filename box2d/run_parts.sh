@@ -1,0 +1,3 @@
+#!/bin/bash
+# run_parts.sh BINARY S DSTAR PARTS CORES DIR [FIRST STEP] : tree2 in PARTS parts (NSPLIT 16), M = S-2, finished parts are kept. FIRST, STEP: only the parts FIRST, FIRST+STEP, ...
+B=$1;S=$2;DS=$3;P=$4;C=$5;D=$6;F=${7:-0};T=${8:-1};mkdir -p $D; seq $F $T $((P-1)) | xargs -P $C -I{} sh -c "grep -qs ^COMPLETE $D/p{}.txt || { nice $B $S $((S-2)) $DS 16 $P {} > $D/p{}.tmp; mv $D/p{}.tmp $D/p{}.txt; }"

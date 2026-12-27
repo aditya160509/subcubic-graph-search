@@ -1,0 +1,3 @@
+#!/bin/bash
+# sum_parts.sh S DIR : adds the cells with m+D = S over all parts and lists missing part numbers
+cat $2/p*.txt | awk -v S=$1 '/^m=/{split($1,x,"=");split($2,y,"=");split($3,c,"=");if(x[2]+y[2]==S)T[x[2]" "y[2]]+=c[2]} /^COMPLETE/{k++;for(i=1;i<=NF;i++){if($i=="cpu"){t+=$(i+1);if($(i+1)>mx)mx=$(i+1)}if($i=="split"){split($(i+2),q,"/");seen[q[1]]++;P=q[2]}}} /^TIME/{bad++} END{for(i=0;i<P;i++){if(seen[i]!=1)miss=miss" "i} printf "S=%d complete %d of %d, stopped by time %d, missing or double:%s, cpu %.0f s, longest part %.0f s\n",S,k,P,bad,(miss==""?" none":miss),t,mx;for(d=2;d<=9;d++){z=(S-d)" "d;printf "  m=%d D=%d clean=%d\n",S-d,d,T[z]}}'

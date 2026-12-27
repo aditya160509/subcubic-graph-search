@@ -1,0 +1,38 @@
+name: box2d
+run-name: "box2d S=${{ inputs.S }} D=${{ inputs.D }} parts=${{ inputs.parts }} jobs=${{ inputs.jobs }}"
+on:
+  workflow_dispatch:
+    inputs:
+      S: {required: true}
+      D: {required: true}
+      parts: {required: true}
+      jobs: {required: true, default: '20'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {j: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null; N=$PWD; cd $GITHUB_WORKSPACE
+          F="-O3 -march=native -DWORDSIZE=64 -DMAXN=64 -I$N"
+          for f in nauty nautil naugraph schreier naurng; do gcc $F -w -c $N/$f.c -o $f.o; done
+          g++ $F -w -std=c++17 box2d/tree2.cpp nauty.o nautil.o naugraph.o schreier.o naurng.o -o t2
+          ./t2 24 18 6 > c.txt; grep -q "m=18 D=6 clean=164$" c.txt; ./t2 26 20 6 > c.txt; grep -q "m=20 D=6 clean=70$" c.txt; echo control ok
+      - run: |
+          timeout 21000 bash box2d/run_parts.sh ./t2 ${{ inputs.S }} ${{ inputs.D }} ${{ inputs.parts }} 4 out ${{ matrix.j }} ${{ inputs.jobs }} || true
+          echo "finished $(grep -l '^COMPLETE' out/p*.txt | wc -l) of $(seq ${{ matrix.j }} ${{ inputs.jobs }} $(( ${{ inputs.parts }} - 1 )) | wc -l)"; bash box2d/sum_parts.sh ${{ inputs.S }} out | sed 's/missing or double:.*cpu/cpu/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'box2d-S${{ inputs.S }}-${{ matrix.j }}', path: out}

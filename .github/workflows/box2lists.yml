@@ -1,0 +1,17 @@
+name: box2lists
+run-name: "box2lists S=${{ inputs.S }} M=${{ inputs.M }}"
+on:
+  workflow_dispatch:
+    inputs:
+      S: {required: true}
+      M: {required: true}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -O3 -march=native -std=c++17 -pthread box2d/lists.cpp -o lists
+          ./lists 22 17 4 > c.txt; for x in "m=14 D=6 clean=253 " "m=17 D=5 clean=7 " "m=15 D=7 clean=1309 "; do grep -q "$x" c.txt; done; echo control ok
+      - run: /usr/bin/time -v ./lists ${{ inputs.S }} ${{ inputs.M }} 4 21000
