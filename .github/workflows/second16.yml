@@ -1,0 +1,51 @@
+name: second16
+run-name: "second16 c=${{ inputs.c }} G=${{ inputs.G }} jobs=${{ inputs.jobs }} A=${{ inputs.A }}"
+on:
+  workflow_dispatch:
+    inputs:
+      c: {required: true}
+      G: {required: true, default: '4096'}
+      jobs: {required: true, default: '4'}
+      A: {required: true, default: '32'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  gen:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: {s: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          g++ -std=c++17 -O3 -w second16/second16.cpp -o sec; mkdir p
+          ./sec 15 | grep -q 'keys with foot 0: 384 .*leaves 0 '
+          ./sec 15 5 | grep -q 'leaves 255 '
+          seq ${{ matrix.s }} ${{ inputs.jobs }} $((${{ inputs.G }}-1)) | xargs -P 4 -I{} sh -c 'timeout 14000 ./sec ${{ inputs.c }} gen p/{} ${{ inputs.G }} {} > p/log.{} 2>&1 || { rm -f p/{}; echo "FAILED {}"; }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'g-${{ matrix.s }}', path: p}
+  test:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'g-*', path: p, merge-multiple: true}
+      - run: |
+          set -euo pipefail
+          g++ -std=c++17 -O3 -w second16/second16.cpp -o sec; mkdir res
+          F=$(seq 0 $((${{ inputs.G }}-1)) | sed 's/^/p\//' | tr '\n' ' '); ls $F | wc -l
+          for a in $(seq 0 4 $((${{ inputs.A }}-1))); do for b in 0 1 2 3; do i=$((a+b)); [ $i -lt ${{ inputs.A }} ] && (./sec ${{ inputs.c }} 0 1e9 ${{ inputs.A }} $i $F > res/t.$i; echo "exit $?" >> res/t.$i) & done; wait; done
+          cat res/t.*; echo "zero shards $(grep -l 'COMPLETE.*leaves 0 ' res/t.* | xargs grep -l '^exit 0' | wc -l) of ${{ inputs.A }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'test', path: res}
