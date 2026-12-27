@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <ctime>
 using namespace std; typedef unsigned long long U;
-static const int NM=42; static int S,M,DS,nsplit=0,parts=1,part_=0; static double lim=1e18; static FILE*out=0; static bool stop_=false;
+static const int NM=48; static int S,M,DS,nsplit=0,parts=1,part_=0; static double lim=1e18; static FILE*out=0; static bool stop_=false;
 static U okT[NM][NM][NM]; // okT[k][l][t]: bit s set if a cycle with l points and t+s triangles is allowed, s = 0..k of them among the k new points
 #define PC __builtin_popcountll
 #define CT __builtin_ctzll
@@ -77,7 +77,7 @@ static void grow(const G&g,vector<U>&V,const vector<Ch>&pc,const Nau*pn){ int n=
       if(nsplit&&n<nsplit&&h.n>=nsplit&&(splitc++)%parts!=part_)continue; if(!(nsplit&&h.n<nsplit&&part_!=0))visit(h,D2);
       if(h.n>=M||h.n+D2>S)continue; vector<U> W; for(size_t z=first;z<V.size();z++){U s=full,mu=V[z];for(auto&x:pl){s&=okT[k][x.first+k][PC(mu&x.second)];if(!s)break;}if(s)subsets(W,mu,n,k,s);} grow(h,W,cc,used?&r:0); if(stop_)break; } }
   depth--; }
-int main(int c,char**v){ S=atoi(v[1]);M=atoi(v[2]);DS=atoi(v[3]);if(c>6){nsplit=atoi(v[4]);parts=atoi(v[5]);part_=atoi(v[6]);}if(c>7)lim=atof(v[7]);if(c>8)out=fopen(v[8],"w");
+int main(int c,char**v){ S=atoi(v[1]);M=atoi(v[2]);DS=atoi(v[3]);if(M>=NM){puts("M too big");return 3;}if(c>6){nsplit=atoi(v[4]);parts=atoi(v[5]);part_=atoi(v[6]);}if(c>7)lim=atof(v[7]);if(c>8)out=fopen(v[8],"w");
   for(int k=0;k<NM;k++)for(int l=0;l<NM;l++)for(int t=0;t<NM;t++){U m=0;for(int s=0;s<=k&&t+s<=l;s++)if(!bad(l,t+s))m|=1ULL<<s;okT[k][l][t]=m;}
   for(int n=3;n<=M&&2*n<=S;n++){ G g;g.n=n;memset(g.a,0,sizeof g.a);for(int i=0;i<n;i++){int j=(i+1)%n;g.a[i]|=1ULL<<j;g.a[j]|=1ULL<<i;} U cs=0;for(int t=0;t<=n;t++)if(!bad(n,t))cs|=1ULL<<t; if(!cs)continue; if(nsplit&&n>=nsplit&&(splitc++)%parts!=part_)continue; if(!(nsplit&&n<nsplit&&part_!=0))cell[n][n]++; if(2*n+0>S)continue; vector<U> V;subsets(V,0,0,n,cs);vector<Ch> cc; cc.push_back({(1ULL<<n)-1,n,0,0,false}); grow(g,V,cc,0); }
   for(int n=3;n<=M;n++)for(int D=n;D>=1;D--)if(cell[n][D])printf("m=%d D=%d clean=%ld\n",n,D,cell[n][D]);
