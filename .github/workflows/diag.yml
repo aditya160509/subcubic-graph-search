@@ -1,0 +1,22 @@
+name: diag
+run-name: "diag S=${{ inputs.S }} M=${{ inputs.M }}"
+on:
+  workflow_dispatch:
+    inputs:
+      S: {required: true}
+      M: {required: true}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null; N=$PWD; cd $GITHUB_WORKSPACE
+          F="-O3 -march=native -DWORDSIZE=32 -DMAXN=WORDSIZE -I$N"
+          for f in nauty nautil naugraph schreier naurng; do gcc $F -w -c $N/$f.c -o $f.o; done
+          sed -i '/#define MAXN/d;/#define WORDSIZE/d' diag/diag.cpp
+          g++ $F -w -std=c++17 diag/diag.cpp marked/prune.cpp nauty.o nautil.o naugraph.o schreier.o naurng.o -o d
+          ./d 20 1 17 > c.txt; for x in "m=11 D=7 clean=157 " "m=13 D=7 clean=1129 " "m=14 D=6 clean=684 " "m=16 D=4 clean=1 "; do grep -q "$x" c.txt; done; echo control ok
+      - run: /usr/bin/time -v ./d ${{ inputs.S }} 1 ${{ inputs.M }} 21000
