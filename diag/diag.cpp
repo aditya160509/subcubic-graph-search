@@ -1,4 +1,4 @@
-All connected graphs with degrees 2 and 3, m points, D points of degree 2, that have a valid marking (marked point = triangle; prune.cpp).
+// All connected graphs with degrees 2 and 3, m points, D points of degree 2, that have a valid marking (marked point = triangle; prune.cpp).
 // Built from cycles by two steps, keeping only one graph per isomorphism class (nauty) and only clean ones:
 //   E: a new path with k >= 1 inner points between two points of degree 2:            (m,D) -> (m+k, D+k-2)
 //   L: a path with j >= 0 inner points from a point of degree 2 to a new cycle of c points: (m,D) -> (m+j+c, D+j+c-2)
