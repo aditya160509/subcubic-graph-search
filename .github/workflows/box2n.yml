@@ -1,0 +1,44 @@
+name: box2n
+run-name: "box2n ${{ inputs.prog }} S=${{ inputs.S }} M=${{ inputs.M }} parts=${{ inputs.parts }} jobs=${{ inputs.jobs }}"
+on:
+  workflow_dispatch:
+    inputs:
+      prog: {required: true, description: 'tree3, soloA or soloB'}
+      S: {required: true}
+      M: {required: true}
+      cut: {required: true, default: '15'}
+      parts: {required: true}
+      jobs: {required: true, default: '20'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {j: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          if [ "${{ inputs.prog }}" = tree3 ]; then
+            pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null; N=$PWD; cd $GITHUB_WORKSPACE
+            F="-O3 -march=native -DWORDSIZE=64 -DMAXN=64 -I$N"; for f in nauty nautil naugraph schreier naurng; do gcc $F -w -c $N/$f.c -o $f.o; done
+            g++ $F -w -std=c++17 box2d/tree3.cpp nauty.o nautil.o naugraph.o schreier.o naurng.o -o prog
+            echo "./prog ${{ inputs.S }} ${{ inputs.M }} 0" > cmd; ./prog 26 24 0 > c.txt
+          else
+            g++ -O3 -march=native -std=c++17 box2d/solo.cpp -o prog; X=${{ inputs.prog }}; X=${X#solo}; echo "./prog $X ${{ inputs.S }} ${{ inputs.M }}" > cmd; ./prog B 26 24 > c.txt
+          fi
+          grep -q "m=18 D=6 clean=164" c.txt; grep -q "m=20 D=6 clean=70" c.txt; grep -q "m=17 D=9 clean=21050" c.txt; echo control ok
+      - run: |
+          timeout 21000 bash box2d/run_any.sh "$(cat cmd)" ${{ inputs.cut }} ${{ inputs.parts }} 4 out ${{ matrix.j }} ${{ inputs.jobs }} || true
+          echo "finished $(grep -l '^COMPLETE' out/p*.txt | wc -l) of $(seq ${{ matrix.j }} ${{ inputs.jobs }} $(( ${{ inputs.parts }} - 1 )) | wc -l)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'box2n-${{ inputs.prog }}-S${{ inputs.S }}-${{ matrix.j }}', path: out}
