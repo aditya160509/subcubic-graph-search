@@ -1,0 +1,49 @@
+name: box2miss
+run-name: "box2miss ${{ inputs.prog }} S=${{ inputs.S }} jobs=${{ inputs.jobs }}"
+# runs only the part numbers in 'list' (comma separated). Same programs, same split as box2d.yml / box2n.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      prog: {required: true, description: 'tree2, tree3, soloA or soloB'}
+      S: {required: true}
+      M: {required: true}
+      D: {required: true, default: '0'}
+      cut: {required: true}
+      parts: {required: true}
+      list: {required: true}
+      jobs: {required: true, default: '1'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {j: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e; P=${{ inputs.prog }}
+          if [ "${P#tree}" != "$P" ]; then
+            pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null; N=$PWD; cd $GITHUB_WORKSPACE
+            F="-O3 -march=native -DWORDSIZE=64 -DMAXN=64 -I$N"; for f in nauty nautil naugraph schreier naurng; do gcc $F -w -c $N/$f.c -o $f.o; done
+            g++ $F -w -std=c++17 box2d/$P.cpp nauty.o nautil.o naugraph.o schreier.o naurng.o -o prog
+            ./prog 26 24 0 > c.txt; echo "./prog ${{ inputs.S }} ${{ inputs.M }} ${{ inputs.D }}" > cmd
+          else
+            g++ -O3 -march=native -std=c++17 box2d/solo.cpp -o prog; ./prog B 26 24 > c.txt; echo "./prog ${P#solo} ${{ inputs.S }} ${{ inputs.M }}" > cmd
+          fi
+          grep -q "m=18 D=6 clean=164" c.txt; grep -q "m=20 D=6 clean=70" c.txt; echo control ok
+      - run: |
+          mkdir -p out; echo "${{ inputs.list }}" | tr ',' '\n' | awk 'NR%${{ inputs.jobs }}==${{ matrix.j }}' > todo
+          C="$(cat cmd) ${{ inputs.cut }} ${{ inputs.parts }}"
+          timeout 21000 xargs -P 4 -I{} sh -c "$C {} > out/p{}.tmp && mv out/p{}.tmp out/p{}.txt" < todo || true
+          D=$(grep -l '^COMPLETE' out/p*.txt | wc -l); W=$(wc -l < todo); echo "finished $D of $W"; [ "$D" = "$W" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'box2miss-${{ inputs.prog }}-S${{ inputs.S }}-${{ matrix.j }}', path: out}
