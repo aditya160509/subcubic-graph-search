@@ -1,0 +1,57 @@
+name: box2sub
+run-name: "box2sub ${{ inputs.prog }} cut2=${{ inputs.cut2 }}/${{ inputs.parts2 }} jobs=${{ inputs.jobs }}"
+# S=46 M=40 cut 15, 50000 parts. Splits single hard parts once more (tree3s.cpp, solos.cpp).
+# pairs = part_sub,part_sub,...   or   list = parts, then all their pieces are run.
+on:
+  workflow_dispatch:
+    inputs:
+      prog: {required: true, description: 'tree3 or soloB'}
+      cut2: {required: true}
+      parts2: {required: true}
+      pairs: {required: false, default: ''}
+      list: {required: false, default: ''}
+      jobs: {required: true, default: '1'}
+jobs:
+  ids:
+    runs-on: ubuntu-latest
+    outputs: {ids: '${{ steps.s.outputs.ids }}'}
+    steps:
+      - id: s
+        run: echo "ids=$(python3 -c 'import json;print(json.dumps(list(range(${{ inputs.jobs }}))))')" >> "$GITHUB_OUTPUT"
+  run:
+    needs: ids
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix: {j: '${{ fromJSON(needs.ids.outputs.ids) }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          if [ "${{ inputs.prog }}" = tree3 ]; then
+            pip download -q pynauty==2.8.8.1 --no-binary :all: --no-deps -d b; cd b; tar xf pynauty*.tar.gz; cd "$(find . -type d -name nauty2_8_8 | head -1)"; ./configure >/dev/null; N=$PWD; cd $GITHUB_WORKSPACE
+            F="-O3 -march=native -DWORDSIZE=64 -DMAXN=64 -I$N"; for f in nauty nautil naugraph schreier naurng; do gcc $F -w -c $N/$f.c -o $f.o; done
+            g++ $F -w -std=c++17 box2d/tree3s.cpp nauty.o nautil.o naugraph.o schreier.o naurng.o -o prog
+            python3 -I box2d/sums.py ./prog 26 24 0; echo "./prog 46 40 0" > cmd
+          else
+            g++ -O3 -march=native -std=c++17 box2d/solos.cpp -o prog; python3 -I box2d/sums.py ./prog B 26 24; echo "./prog B 46 40" > cmd
+          fi
+      - env: {PAIRS: '${{ inputs.pairs }}', LIST: '${{ inputs.list }}'}
+        run: |
+          mkdir -p out
+          python3 - <<'P' > todo
+          import os
+          p=os.environ['PAIRS'].split(',') if os.environ['PAIRS'] else [f'{a}_{b}' for b in range(${{ inputs.parts2 }}) for a in os.environ['LIST'].split(',')]
+          print('\n'.join(p[${{ matrix.j }}::${{ inputs.jobs }}]))
+          P
+          cat > one.sh <<'P'
+          k=${1%_*}; q=${1#*_}
+          $(cat cmd) 15 50000 $k ${{ inputs.cut2 }} ${{ inputs.parts2 }} $q > out/q$1.tmp && mv out/q$1.tmp out/q$1.txt
+          P
+          timeout 20800 xargs -P 4 -I{} sh one.sh {} < todo || true
+          grep -h -o 'split 15 .*sub [0-9/ ]*\|cpu .*' out/q*.txt | paste - - | tail -40
+          D=$(grep -l '^COMPLETE' out/q*.txt | wc -l); W=$(wc -l < todo); echo "finished $D of $W"; [ "$D" = "$W" ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'box2sub-${{ inputs.prog }}-${{ matrix.j }}', path: out}
