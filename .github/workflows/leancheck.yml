@@ -1,0 +1,31 @@
+name: leancheck
+on: workflow_dispatch
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, path: mine}
+      - name: fetch pinned source
+        run: |
+          git clone -q https://github.com/Ra-fangtang/Maths src
+          git -C src checkout -q 96e26f1f10ba1de172888af933c39a299ab52c5a
+          cd src/problems/graph-theory/erdos-gyarfas/large-girth/lean4
+          sha256sum -c "$GITHUB_WORKSPACE/mine/leancheck/files.sha256"
+          cp "$GITHUB_WORKSPACE/mine/leancheck/Own.lean" .
+      - name: build and check
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd src/problems/graph-theory/erdos-gyarfas/large-girth/lean4
+          lake update mathlib
+          test "$(git -C .lake/packages/mathlib rev-parse HEAD)" = 59eeb892afd065d2c2235b764388c2ea2f47e00b
+          lake exe cache get
+          lake build Main TheoremC
+          lake env lean Own.lean | tee own.log
+          ! grep -E 'sorryAx|ofReduceBool|trustCompiler|error' own.log
+          test "$(grep -c 'propext, Classical.choice, Quot.sound' own.log)" = 3
+          lake env lean audit/KernelReplay.lean | tee replay.log
+          grep 'KERNEL REPLAY SUCCEEDED' replay.log
